@@ -11,12 +11,12 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from bot.database import DebtRecord, DebtorSummary
 from bot.security import format_money
 
-BTN_LIST = "📋 Qarzdorlar"
+BTN_LIST = "📋 Qarzdorlarni ko'rish"
 BTN_ADD = "➕ Qarz qo'shish"
 BTN_DELETE = "🗑 Qarzdorni o'chirish"
-BTN_STATS = "📊 Statistika"
+BTN_STATS = "📊 Jami qarzlar"
 BTN_CANCEL = "❌ Bekor qilish"
-BTN_SKIP_NOTE = "⏭ Izohsiz davom etish"
+BTN_SKIP_NOTE = "✅ Izohsiz saqlash"
 
 PAGE_SIZE = 8
 
@@ -24,7 +24,7 @@ PAGE_SIZE = 8
 def main_menu_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text=BTN_LIST), KeyboardButton(text=BTN_ADD)],
+            [KeyboardButton(text=BTN_ADD), KeyboardButton(text=BTN_LIST)],
             [KeyboardButton(text=BTN_DELETE), KeyboardButton(text=BTN_STATS)],
         ],
         resize_keyboard=True,
@@ -62,7 +62,7 @@ def debtors_list_kb(
     chunk, safe_page, total_pages = _paginate(debtors, page)
 
     for debtor in chunk:
-        label = f"{debtor.name} — {format_money(debtor.total_amount, currency)}"
+        label = f"👤 {debtor.name} — {format_money(debtor.total_amount, currency)}"
         builder.row(
             InlineKeyboardButton(text=label, callback_data=f"view:{debtor.id}:{safe_page}")
         )
@@ -92,7 +92,7 @@ def delete_select_kb(
     chunk, safe_page, total_pages = _paginate(debtors, page)
 
     for debtor in chunk:
-        label = f"🗑 {debtor.name} ({format_money(debtor.total_amount, currency)})"
+        label = f"🗑 {debtor.name} — {format_money(debtor.total_amount, currency)}"
         builder.row(
             InlineKeyboardButton(text=label, callback_data=f"askdel:{debtor.id}:{safe_page}")
         )
@@ -120,7 +120,7 @@ def quick_pick_debtor_kb(debtors: list[DebtorSummary]) -> InlineKeyboardMarkup |
         return None
     builder = InlineKeyboardBuilder()
     for debtor in debtors[:6]:
-        builder.button(text=debtor.name, callback_data=f"pick:{debtor.id}")
+        builder.button(text=f"👤 {debtor.name}", callback_data=f"pick:{debtor.id}")
     builder.adjust(2)
     return builder.as_markup()
 
@@ -131,11 +131,15 @@ def debtor_detail_kb(
     builder = InlineKeyboardBuilder()
     builder.row(
         InlineKeyboardButton(
-            text="➕ Shu qarzdorga qo'shish", callback_data=f"addfor:{debtor_id}"
+            text="➕ Yana qarz qo'shish", callback_data=f"addfor:{debtor_id}"
         )
     )
     for rec in records[:8]:
-        note_hint = f" ({rec.note[:18]}...)" if len(rec.note) > 18 else (f" ({rec.note})" if rec.note else "")
+        note_hint = (
+            f" ({rec.note[:18]}...)"
+            if len(rec.note) > 18
+            else (f" ({rec.note})" if rec.note else "")
+        )
         builder.row(
             InlineKeyboardButton(
                 text=f"✖️ O'chirish: {format_money(rec.amount, currency)}{note_hint}",
@@ -149,7 +153,7 @@ def debtor_detail_kb(
         )
     )
     builder.row(
-        InlineKeyboardButton(text="⬅️ Ro'yxatga qaytish", callback_data=f"list:{page}")
+        InlineKeyboardButton(text="⬅️ Orqaga qaytish", callback_data=f"list:{page}")
     )
     return builder.as_markup()
 
@@ -160,6 +164,6 @@ def confirm_delete_kb(debtor_id: int, page: int = 0) -> InlineKeyboardMarkup:
         InlineKeyboardButton(
             text="✅ Ha, o'chirish", callback_data=f"confdel:{debtor_id}:{page}"
         ),
-        InlineKeyboardButton(text="❌ Bekor qilish", callback_data=f"view:{debtor_id}:{page}"),
+        InlineKeyboardButton(text="❌ Yo'q, qolsin", callback_data=f"view:{debtor_id}:{page}"),
     )
     return builder.as_markup()

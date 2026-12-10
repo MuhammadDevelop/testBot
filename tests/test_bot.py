@@ -41,6 +41,8 @@ def test_input_validators_and_xss_escape() -> None:
     assert normalize_name("  Sardor   Karimov ") == "Sardor Karimov"
     assert parse_amount("150 000") == 150000
     assert parse_amount("25,000") == 25000
+    assert parse_amount("50.000 so'm") == 50000
+    assert parse_amount("100 000 sum") == 100000
     assert normalize_note("non\nuchun") == "non uchun"
     assert safe_html("<script>alert(1)</script>") == "&lt;script&gt;alert(1)&lt;/script&gt;"
 
@@ -67,22 +69,33 @@ def test_rate_limiter_and_secret_verify() -> None:
 
 
 @pytest.mark.asyncio
-async def test_database_crud_and_encryption_at_rest(tmp_path: Path) -> None:
+async def test_database_crud_isolation_and_encryption_at_rest(tmp_path: Path) -> None:
     db_path = tmp_path / "test_qarz.db"
     cipher = DataCipher(Fernet.generate_key())
     db = DebtDatabase(db_path, cipher)
     await db.connect()
 
+    owner_a = 1001
+    owner_b = 2002
+
     try:
-        debtor_id, name, total = await db.add_debt("Aziz", 100000, "tushlik")
+        debtor_id, name, total = await db.add_debt(owner_a, "Aziz", 100000, "tushlik")
         assert name == "Aziz"
         assert total == 100000
 
-        debtor_id2, _, total2 = await db.add_debt("aziz", 50000, "yo'lkira")
+        debtor_id2, _, total2 = await db.add_debt(owner_a, "aziz", 50000, "yo'lkira")
         assert debtor_id2 == debtor_id
         assert total2 == 150000
 
-        debtors = await db.list_debtors()
+        # Boshqa foydalanuvchi xuddi shu ismli qarzdor qo'shsa, ma'lumotlar aralashmaydi.
+        b_id, _, b_total = await db.add_debt(owner_b, "Aziz", 20000, "non")
+        assert b_id != debtor_id
+        assert b_total == 20000
+        assert len(await db.list_debtors(owner_b)) == 1
+        assert await db.get_debtor_details(owner_b, debtor_id) is None
+        assert await db.delete_debtor(owner_b, debtor_id) is None
+
+        debtors = await db.list_debtors(owner_a)
         assert len(debtors) == 1
         assert debtors[0].total_amount == 150000
         assert debtors[0].debt_count == 2
@@ -95,15 +108,15 @@ async def test_database_crud_and_encryption_at_rest(tmp_path: Path) -> None:
         assert all("Aziz" not in r[0] for r in raw_rows)
         assert all("100000" not in r[0] and "tushlik" not in r[1] for r in raw_debts)
 
-        details = await db.get_debtor_details(debtor_id)
+        details = await db.get_debtor_details(owner_a, debtor_id)
         assert details is not None
         _, records = details
-        res = await db.delete_debt_entry(records[0].id)
+        res = await db.delete_debt_entry(owner_a, records[0].id)
         assert res is not None and res[1] == 1
 
-        deleted = await db.delete_debtor(debtor_id)
+        deleted = await db.delete_debtor(owner_a, debtor_id)
         assert deleted == "Aziz"
-        assert await db.list_debtors() == []
+        assert await db.list_debtors(owner_a) == []
     finally:
         await db.close()
 

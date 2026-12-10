@@ -110,11 +110,22 @@ def normalize_note(raw: str) -> str:
     return cleaned
 
 
+_CURRENCY_SUFFIX_RE = re.compile(r"(?:so['’`]?m|som|sum|сўм|сум)\s*$", re.IGNORECASE)
+
+
 def parse_amount(raw: str) -> int:
-    """Summani xavfsiz butun songa aylantiradi."""
-    cleaned = raw.strip().replace(" ", "").replace("_", "").replace(",", "")
+    """Summani xavfsiz butun songa aylantiradi (50 000, 50.000 so'm va h.k.)."""
+    stripped = _CURRENCY_SUFFIX_RE.sub("", raw.strip()).strip()
+    cleaned = (
+        stripped.replace(" ", "")
+        .replace("_", "")
+        .replace(",", "")
+        .replace(".", "")
+    )
     if not cleaned.isdigit():
-        raise ValueError("Summa faqat musbat butun son bo'lishi kerak (masalan: 150000).")
+        raise ValueError(
+            "Iltimos, faqat raqam bilan yozing (masalan: 50000 yoki 150 000)."
+        )
     amount = int(cleaned)
     if amount <= 0:
         raise ValueError("Summa 0 dan katta bo'lishi kerak.")

@@ -80,7 +80,6 @@ async def _start_polling_resilient(
     *,
     db: DebtDatabase,
     settings,
-    auth_manager: AuthManager,
 ) -> None:
     """Render'da qayta deploy paytidagi qisqa Conflict xatolarida qayta urinadi."""
     logger = logging.getLogger("qarz.polling")
@@ -92,7 +91,6 @@ async def _start_polling_resilient(
                 bot,
                 db=db,
                 settings=settings,
-                auth_manager=auth_manager,
             )
             return
         except TelegramConflictError:
@@ -118,18 +116,7 @@ async def main() -> None:
     db = DebtDatabase(settings.db_path, cipher)
     await db.connect()
 
-    paired_owner_id = await db.get_paired_owner_id()
-    auth_manager = AuthManager(
-        env_allowed_ids=settings.allowed_user_ids,
-        paired_owner_id=paired_owner_id,
-        setup_key=settings.owner_setup_key,
-    )
-
-    if not auth_manager.has_owner():
-        logging.getLogger("qarz.startup").info(
-            "Egasi hali biriktirilmagan. Botda /auth %s buyrug'ini yuboring.",
-            settings.owner_setup_key,
-        )
+    auth_manager = AuthManager(env_allowed_ids=settings.allowed_user_ids)
 
     bot = Bot(
         token=settings.bot_token,
@@ -145,7 +132,6 @@ async def main() -> None:
             bot,
             db=db,
             settings=settings,
-            auth_manager=auth_manager,
         )
     finally:
         await stop_health_server(health_runner)
