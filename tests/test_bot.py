@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import socket
+import sqlite3
+from pathlib import Path
+
+import aiohttp
+import pytest
+from cryptography.fernet import Fernet
+
+from bot.config import load_settings
+from bot.database import DebtDatabase
+from bot.health import start_health_server, stop_health_server
+from bot.security import (
+    DataCipher,
+    RateLimiter,
+    normalize_name,
+    normalize_note,
+    parse_amount,
+    safe_html,
+    verify_secret,
+)
+
+
+def test_cipher_encrypts_and_blind_indexes() -> None:
+    key = Fernet.generate_key()
+    cipher = DataCipher(key)
+
+    enc_name = cipher.encrypt_text("Ali Valiyev")
+    assert enc_name != "Ali Valiyev"
+    assert cipher.decrypt_text(enc_name) == "Ali Valiyev"
+
+    enc_amount = cipher.encrypt_amount(250000)
+    assert "250000" not in enc_amount
+    assert cipher.decrypt_amount(enc_amount) == 250000
+
+    assert cipher.blind_index("  ali   valiyev ") == cipher.blind_index("Ali Valiyev")
+
+
+def test_input_validators_and_xss_escape() -> None:
+    assert normalize_name("  Sardor   Karimov ") == "Sardor Karimov"
+    assert parse_amount("150 000") == 150000
+    assert parse_amount("25,000") == 25000
+    assert normalize_note("non\nuchun") == "non uchun"
+    assert safe_html("<script>alert(1)</script>") == "&lt;script&gt;alert(1)&lt;/script&gt;"
+
+    with pytest.raises(ValueError):
+        parse_amount("-500")
+    with pytest.raises(ValueError):
+        parse_amount("0")
+    with pytest.raises(ValueError):
+        normalize_name("   ")
+
+
+def test_rate_limiter_and_secret_verify() -> None:
+    assert verify_secret("secret123", "secret123")
+    assert not verify_secret("wrong", "secret123")
+
+    limiter = RateLimiter(max_attempts=3, lockout_seconds=60)
+    assert limiter.check_locked(1) == 0
+    assert limiter.record_failure(1) == 0
+    assert limiter.record_failure(1) == 0
+    assert limiter.record_failure(1) == 60
+    assert limiter.check_locked(1) > 0
+    limiter.reset(1)
+    assert limiter.check_locked(1) == 0
+
+
+@pytest.mark.asyncio
+async def test_database_crud_and_encryption_at_rest(tmp_path: Path) -> None:
+    db_path = tmp_path / "test_qarz.db"
+    cipher = DataCipher(Fernet.generate_key())
+    db = DebtDatabase(db_path, cipher)
+    await db.connect()
+
+    try:
+        debtor_id, name, total = await db.add_debt("Aziz", 100000, "tushlik")
+        assert name == "Aziz"
+        assert total == 100000
+
+        debtor_id2, _, total2 = await db.add_debt("aziz", 50000, "yo'lkira")
+        assert debtor_id2 == debtor_id
+        assert total2 == 150000
+
+        debtors = await db.list_debtors()
+        assert len(debtors) == 1
+        assert debtors[0].total_amount == 150000
+        assert debtors[0].debt_count == 2
+
+        # SQLite faylida ochiq matn saqlanmaganligini tekshiramiz.
+        raw_conn = sqlite3.connect(db_path)
+        raw_rows = raw_conn.execute("SELECT name_enc FROM debtors").fetchall()
+        raw_debts = raw_conn.execute("SELECT amount_enc, note_enc FROM debts").fetchall()
+        raw_conn.close()
+        assert all("Aziz" not in r[0] for r in raw_rows)
+        assert all("100000" not in r[0] and "tushlik" not in r[1] for r in raw_debts)
+
+        details = await db.get_debtor_details(debtor_id)
+        assert details is not None
+        _, records = details
+        res = await db.delete_debt_entry(records[0].id)
+        assert res is not None and res[1] == 1
+
+        deleted = await db.delete_debtor(debtor_id)
+        assert deleted == "Aziz"
+        assert await db.list_debtors() == []
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_healthcheck_server_for_render_and_uptimerobot() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+
+    runner = await start_health_server(port)
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"http://127.0.0.1:{port}/health") as resp:
+                assert resp.status == 200
+                payload = await resp.json()
+                assert payload["status"] == "ok"
+
+            async with session.head(f"http://127.0.0.1:{port}/") as head_resp:
+                assert head_resp.status == 200
+    finally:
+        await stop_health_server(runner)
+
+
+def test_load_settings_render_env_without_dotenv_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    missing_env = tmp_path / "nonexistent.env"
+    monkeypatch.setenv("BOT_TOKEN", "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ12345")
+    monkeypatch.setenv("PORT", "10000")
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("DATA_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    monkeypatch.setenv("ALLOWED_USER_IDS", "111222333")
+
+    settings = load_settings(missing_env)
+    assert settings.port == 10000
+    assert settings.is_render is True
+    assert settings.allowed_user_ids == frozenset({111222333})
+    assert not missing_env.exists()

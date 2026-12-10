@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: qarz-daftari-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: BOT_TOKEN
+        sync: false
+      - key: ALLOWED_USER_IDS
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: OWNER_SETUP_KEY
+        sync: false
+      - key: CURRENCY_LABEL
+        value: so'm
