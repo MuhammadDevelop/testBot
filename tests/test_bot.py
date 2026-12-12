@@ -9,7 +9,12 @@ import pytest
 from cryptography.fernet import Fernet
 
 from bot.config import load_settings
-from bot.database import DebtDatabase
+from bot.database import (
+    DebtDatabase,
+    PostgresDebtDatabase,
+    create_database,
+    prepare_postgres_dsn,
+)
 from bot.health import start_health_server, stop_health_server
 from bot.security import (
     DataCipher,
@@ -156,3 +161,35 @@ def test_load_settings_render_env_without_dotenv_file(
     assert settings.is_render is True
     assert settings.allowed_user_ids == frozenset({111222333})
     assert not missing_env.exists()
+
+
+def test_prepare_postgres_dsn_for_neon_pooler() -> None:
+    raw = (
+        "postgresql://user:pass@ep-demo-pooler.us-east-2.aws.neon.tech/"
+        "neondb?sslmode=require&channel_binding=require"
+    )
+    clean_dsn, ssl_arg = prepare_postgres_dsn(raw)
+    assert clean_dsn == "postgresql://user:pass@ep-demo-pooler.us-east-2.aws.neon.tech/neondb"
+    assert ssl_arg == "require"
+
+    clean_legacy, ssl_legacy = prepare_postgres_dsn("postgres://u:p@localhost:5432/db")
+    assert clean_legacy == "postgresql://u:p@localhost:5432/db"
+    assert ssl_legacy is None
+
+
+def test_create_database_selects_backend(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / "test.env"
+    key = Fernet.generate_key().decode("ascii")
+    cipher = DataCipher(key.encode("ascii"))
+
+    monkeypatch.setenv("BOT_TOKEN", "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ12345")
+    monkeypatch.setenv("DATA_ENCRYPTION_KEY", key)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@ep-x.neon.tech/neondb?sslmode=require")
+    pg_settings = load_settings(env_file)
+    assert isinstance(create_database(pg_settings, cipher), PostgresDebtDatabase)
+
+    monkeypatch.setenv("DATABASE_URL", "")
+    sqlite_settings = load_settings(env_file)
+    assert isinstance(create_database(sqlite_settings, cipher), DebtDatabase)

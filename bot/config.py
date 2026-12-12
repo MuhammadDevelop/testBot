@@ -19,6 +19,7 @@ class Settings:
     """Ilova konfiguratsiyasi."""
 
     bot_token: str
+    database_url: str
     allowed_user_ids: frozenset[int]
     data_encryption_key: bytes
     owner_setup_key: str
@@ -101,6 +102,12 @@ def load_settings(env_path: Path | str = ".env") -> Settings:
     if not bot_token or not _TOKEN_PATTERN.match(bot_token):
         raise ValueError("BOT_TOKEN topilmadi yoki noto'g'ri formatda.")
 
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url and not database_url.startswith(("postgres://", "postgresql://")):
+        raise ValueError(
+            "DATABASE_URL 'postgresql://' yoki 'postgres://' bilan boshlanishi kerak."
+        )
+
     allowed_user_ids = _parse_allowed_ids(os.getenv("ALLOWED_USER_IDS", ""))
 
     enc_key_str = os.getenv("DATA_ENCRYPTION_KEY", "").strip()
@@ -129,6 +136,7 @@ def load_settings(env_path: Path | str = ".env") -> Settings:
 
     return Settings(
         bot_token=bot_token,
+        database_url=database_url,
         allowed_user_ids=allowed_user_ids,
         data_encryption_key=enc_key_bytes,
         owner_setup_key=setup_key,

@@ -7,7 +7,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
 from bot.config import Settings
-from bot.database import DebtDatabase
+from bot.database import DebtStore
 from bot.keyboards import (
     BTN_ADD,
     BTN_CANCEL,
@@ -135,7 +135,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 async def cmd_quick_add(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     await state.clear()
@@ -161,7 +161,7 @@ async def cmd_quick_add(
 async def show_debtors(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     await state.clear()
@@ -177,7 +177,7 @@ async def show_debtors(
 async def show_stats(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     await state.clear()
@@ -210,7 +210,7 @@ async def show_stats(
 async def start_add_debt(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
 ) -> None:
     await state.set_state(AddDebtStates.waiting_name)
     debtors = await db.list_debtors(_owner_id(message))
@@ -231,7 +231,7 @@ async def start_add_debt(
 async def start_delete_debtor(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     await state.clear()
@@ -289,7 +289,7 @@ async def process_debt_amount(
 async def process_debt_note(
     message: Message,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     raw = (message.text or "").strip()
@@ -336,7 +336,7 @@ async def cb_noop(callback: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("list:"))
 async def cb_list_page(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     page = int((callback.data or "list:0").split(":")[1])
@@ -352,7 +352,7 @@ async def cb_list_page(
 @router.callback_query(F.data.startswith("dellist:"))
 async def cb_delete_list_page(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     page = int((callback.data or "dellist:0").split(":")[1])
@@ -374,7 +374,7 @@ async def cb_delete_list_page(
 @router.callback_query(F.data.startswith("view:"))
 async def cb_view_debtor(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     _, debtor_id_str, page_str = (callback.data or "").split(":")
@@ -401,7 +401,7 @@ async def cb_view_debtor(
 async def cb_pick_debtor_for_add(
     callback: CallbackQuery,
     state: FSMContext,
-    db: DebtDatabase,
+    db: DebtStore,
 ) -> None:
     debtor_id = int((callback.data or "").split(":")[1])
     details = await db.get_debtor_details(_owner_id(callback), debtor_id)
@@ -424,7 +424,7 @@ async def cb_pick_debtor_for_add(
 @router.callback_query(F.data.startswith("askdel:"))
 async def cb_ask_delete(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     _, debtor_id_str, page_str = (callback.data or "").split(":")
@@ -449,7 +449,7 @@ async def cb_ask_delete(
 @router.callback_query(F.data.startswith("confdel:"))
 async def cb_confirm_delete(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     _, debtor_id_str, page_str = (callback.data or "").split(":")
@@ -478,7 +478,7 @@ async def cb_confirm_delete(
 @router.callback_query(F.data.startswith("delentry:"))
 async def cb_delete_entry(
     callback: CallbackQuery,
-    db: DebtDatabase,
+    db: DebtStore,
     settings: Settings,
 ) -> None:
     _, debt_id_str, page_str = (callback.data or "").split(":")

@@ -35,12 +35,12 @@ Bot `PORT` muhit o'zgaruvchisi berilganda avtomatik ravishda `0.0.0.0:$PORT` da 
 4. **Health Check Path**: `/health`
 5. **Environment Variables** bo'limiga quyidagilarni kiriting (`.env` GitHub'ga yuklanmagani uchun):
    - `BOT_TOKEN` = bot tokeningiz
-   - `ALLOWED_USER_IDS` = o'zingizning Telegram User ID raqamingiz
-   - `DATA_ENCRYPTION_KEY` = `Fernet` kaliti (lokal `.env` faylingizdagi yoki `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` bilan olingan 44 belgili kalit)
-   - `OWNER_SETUP_KEY` = ixtiyoriy maxfiy kalit (agar `ALLOWED_USER_IDS` bo'sh bo'lsa)
+   - `DATABASE_URL` = Neon PostgreSQL ulanish manzili (doimiy saqlash uchun)
+   - `DATA_ENCRYPTION_KEY` = `Fernet` kaliti (lokal `.env` faylingizdagi 44 belgili kalit)
+   - `ALLOWED_USER_IDS` = ixtiyoriy, faqat o'zingizning Telegram ID raqamingiz
 6. Deploy bo'lgach, Render bergan URL'ni (`https://sizning-servisingiz.onrender.com/health`) **UptimeRobot**'ga HTTP(s) monitor sifatida qo'shing (interval: 5 daqiqa).
 
-> **Muhim eslatma (Render Free reja):** Render'ning bepul (Free) Web Service rejasida fayl tizimi vaqtinchalik bo'lib, qayta deploy yoki restart bo'lganda lokal `data/qarz.db` o'chib ketishi mumkin. Ma'lumotlaringiz doimiy saqlanishi uchun Render'da Persistent Disk ulangan reja ishlatish yoki kelajakdagi branch'da tashqi baza (PostgreSQL/Supabase) ulash tavsiya etiladi.
+> **Neon PostgreSQL afzalligi:** `DATABASE_URL` berilganda barcha ma'lumotlar Render'ning vaqtinchalik diskida emas, balki doimiy Neon PostgreSQL bazasida shifrlangan holda saqlanadi — qayta deploy yoki restartda qarzdorlar o'chib ketmaydi!
 
 ## Git Branch Strategiyasi
 - `main` — barqaror ishlaydigan versiya (`v1.0.0`).
